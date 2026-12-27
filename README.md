@@ -1,3 +1,4 @@
+[English](README.md) | [Русский](README.ru.md) | [中文](README.zh-CN.md)
 
 # LUWRAIN Browser
 
@@ -33,8 +34,6 @@ area to the blind.
 - Graphical mode that shows the underlying WebView.
 - Support for `AreaAiOperations`, so the page can be controlled through the
   LUWRAIN AI chat assistant.
-
-## Requirements and Dependencies
 
 ## Architecture and Data Flow
 

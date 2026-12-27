@@ -1,3 +1,5 @@
+[English](README.md) | [Русский](README.ru.md) | [中文](README.zh-CN.md)
+
 # LUWRAIN 浏览器
 
 LUWRAIN 浏览器是 LUWRAIN 平台上一个面向盲人无障碍的网页浏览器。它使用 JavaFX WebEngine 渲染网页，通过 `org.luwrain.web` 包将加载的页面转换为矩形文本块，并通过 `BlockArea` 将这些块呈现给用户。
