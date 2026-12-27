@@ -1,9 +1,15 @@
+
 # LUWRAIN Browser
 
-LUWRAIN Browser is an accessible web browser application for the LUWRAIN
+LUWRAIN Browser is an accessible to the blind web browser application for the LUWRAIN
 platform. It renders web pages with the JavaFX WebEngine, converts the
 loaded page into rectangular text blocks through the `org.luwrain.web`
 package, and exposes those blocks to the user through a `BlockArea`.
+
+The proposed structure is oriented toward integration of intelligent agents.
+Those agents will be added through the common LUWRAIN intelligent tools. This
+makes it possible to open a chat on the loaded page and give instructions to
+the language model about what to do with the page elements.
 
 The project consists of two closely related parts:
 
