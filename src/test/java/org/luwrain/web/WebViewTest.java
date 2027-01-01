@@ -22,6 +22,8 @@ import javafx.concurrent.Worker;
 import javafx.scene.web.WebEngine;
 import javafx.scene.web.WebView;
 
+import netscape.javascript.JSObject;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -99,6 +101,117 @@ public class WebViewTest extends JavaFxTestBase
         catch (IOException e)
         {
             fail("Unable to start the mock HTTP server", e);
+        }
+    }
+
+    @Test
+    public void loadsInjectionIntoWebEngine()
+    {
+        final String injection;
+        try
+        {
+            injection = readInjectionResource();
+        }
+        catch (IOException e)
+        {
+            fail("Unable to read injection.js from the classpath", e);
+            return;
+        }
+
+        final var html = "<html><head><title>Injection Test</title></head><body><h1>Hello</h1></body></html>";
+
+        try (final var server = new MockHttpServer(html))
+        {
+            final var engineRef = new AtomicReference<WebEngine>();
+            final var resultRef = new AtomicReference<Object>();
+            final var failureRef = new AtomicReference<Throwable>();
+            final var latch = new CountDownLatch(1);
+
+            Platform.runLater(() ->
+            {
+                try
+                {
+                    final var view = new WebView();
+                    final var engine = view.getEngine();
+                    engineRef.set(engine);
+
+                    engine.getLoadWorker().stateProperty().addListener((observableValue, oldState, newState) ->
+                    {
+                        if (newState == Worker.State.SUCCEEDED)
+                        {
+                            try
+                            {
+                                final Object result = engine.executeScript(injection);
+                                resultRef.set(result);
+                            }
+                            catch (Throwable e)
+                            {
+                                failureRef.set(e);
+                            }
+                            finally
+                            {
+                                latch.countDown();
+                            }
+                        }
+                        else if (newState == Worker.State.FAILED)
+                        {
+                            failureRef.set(engine.getLoadWorker().getException());
+                            latch.countDown();
+                        }
+                    });
+
+                    engine.load(server.getUrl());
+                }
+                catch (Throwable e)
+                {
+                    failureRef.set(e);
+                    latch.countDown();
+                }
+            });
+
+            try
+            {
+                assertTrue(latch.await(15, TimeUnit.SECONDS),
+                           "The JavaFX application thread did not load and inject the script in time");
+            }
+            catch (InterruptedException e)
+            {
+                Thread.currentThread().interrupt();
+                fail("Interrupted while waiting for the injection test", e);
+            }
+
+            assertNull(failureRef.get(), "The injection execution must not fail");
+            assertNotNull(engineRef.get(), "The WebEngine must be created on the JavaFX application thread");
+
+            final Object result = resultRef.get();
+            assertNotNull(result, "The injection must return a non-null result");
+            assertTrue(result instanceof JSObject, "The injection must return a JavaScript object");
+
+            final JSObject jsResult = (JSObject) result;
+            assertNotNull(jsResult.getMember("scanDOM"), "The injection object must expose scanDOM()");
+            assertEquals("$LUWRAIN", jsResult.getMember("name"), "The injection object must be named $LUWRAIN");
+        }
+        catch (IOException e)
+        {
+            fail("Unable to start the mock HTTP server", e);
+        }
+    }
+
+    private static String readInjectionResource() throws IOException
+    {
+        try (final var in = WebViewTest.class.getResourceAsStream("/org/luwrain/web/injection.js"))
+        {
+            if (in == null)
+                throw new IOException("Unable to find /org/luwrain/web/injection.js on the classpath");
+
+            final var result = new StringBuilder();
+            try (final var reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8)))
+            {
+                String line;
+                while ((line = reader.readLine()) != null)
+                    result.append(line).append('\n');
+            }
+            return result.toString();
         }
     }
 
