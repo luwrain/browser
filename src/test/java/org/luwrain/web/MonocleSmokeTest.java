@@ -32,7 +32,7 @@ public class MonocleSmokeTest
         System.setProperty("prism.order", "sw");
         System.setProperty("java.awt.headless", "true");
 
-        Platform.startup();
+        Platform.startup(() -> {});
         platformStarted = true;
     }
 

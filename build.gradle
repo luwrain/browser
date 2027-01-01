@@ -15,7 +15,10 @@ dependencies {
   implementation 'com.github.kklisura.cdt:cdt-java-client:4.0.0'
   implementation 'com.fasterxml.jackson.core:jackson-databind:2.15.3'
   testImplementation libraries.junit
-  testImplementation 'org.testfx:openjfx-monocle:jdk-12.0.1+2'
+  // Monocle headless glass implementation for JavaFX smoke tests.
+  // TestFX's latest published Monocle build is jdk-12.0.1+2. It is the
+  // version commonly used for headless JavaFX tests, including newer JavaFX.
+  testRuntimeOnly 'org.testfx:openjfx-monocle:jdk-12.0.1+2'
 }
 
 javafx { 
