@@ -124,6 +124,8 @@ public class WebViewTest extends JavaFxTestBase
         {
             final var engineRef = new AtomicReference<WebEngine>();
             final var resultRef = new AtomicReference<Object>();
+            final var nameRef = new AtomicReference<String>();
+            final var scanDomRef = new AtomicBoolean(false);
             final var failureRef = new AtomicReference<Throwable>();
             final var latch = new CountDownLatch(1);
 
@@ -143,6 +145,12 @@ public class WebViewTest extends JavaFxTestBase
                             {
                                 final Object result = engine.executeScript(injection);
                                 resultRef.set(result);
+                                if (result instanceof JSObject)
+                                {
+                                    final JSObject jsResult = (JSObject) result;
+                                    nameRef.set(String.valueOf(jsResult.getMember("name")));
+                                    scanDomRef.set(jsResult.getMember("scanDOM") != null);
+                                }
                             }
                             catch (Throwable e)
                             {
@@ -187,9 +195,8 @@ public class WebViewTest extends JavaFxTestBase
             assertNotNull(result, "The injection must return a non-null result");
             assertTrue(result instanceof JSObject, "The injection must return a JavaScript object");
 
-            final JSObject jsResult = (JSObject) result;
-            assertNotNull(jsResult.getMember("scanDOM"), "The injection object must expose scanDOM()");
-            assertEquals("$LUWRAIN", jsResult.getMember("name"), "The injection object must be named $LUWRAIN");
+            assertEquals("$LUWRAIN", nameRef.get(), "The injection object must be named $LUWRAIN");
+            assertTrue(scanDomRef.get(), "The injection object must expose scanDOM()");
         }
         catch (IOException e)
         {
