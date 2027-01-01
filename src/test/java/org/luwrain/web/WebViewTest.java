@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: BUSL-1.1
+// Copyright 2012-2026 Michael Pozhidaev <msp@luwrain.org>
+
+package org.luwrain.web;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.jupiter.api.Test;
+
+import javafx.application.Platform;
+import javafx.concurrent.Worker;
+import javafx.scene.web.WebEngine;
+import javafx.scene.web.WebView;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/**
+ * Test that verifies a WebEngine can load a page by URL without accessing
+ * the internet.
+ *
+ * <p>The page is served by a small in-process mock HTTP server running on
+ * the loopback interface. This keeps the test deterministic and offline.</p>
+ */
+public class WebViewTest extends JavaFxTestBase
+{
+    @Test
+    public void loadsMockPageByUrl()
+    {
+        final var html = "<html><head><title>Mock Page</title></head><body><h1>Hello</h1></body></html>";
+
+        try (final var server = new MockHttpServer(html))
+        {
+            final var engineRef = new AtomicReference<WebEngine>();
+            final var stateRef = new AtomicReference<Worker.State>();
+            final var failureRef = new AtomicReference<Throwable>();
+            final var latch = new CountDownLatch(1);
+
+            Platform.runLater(() ->
+            {
+                try
+                {
+                    final var view = new WebView();
+                    final var engine = view.getEngine();
+                    engineRef.set(engine);
+
+                    engine.getLoadWorker().stateProperty().addListener((observableValue, oldState, newState) ->
+                    {
+                        if (newState == Worker.State.SUCCEEDED)
+                        {
+                            stateRef.set(newState);
+                            latch.countDown();
+                        }
+                        else if (newState == Worker.State.FAILED)
+                        {
+                            stateRef.set(newState);
+                            failureRef.set(engine.getLoadWorker().getException());
+                            latch.countDown();
+                        }
+                    });
+
+                    engine.load(server.getUrl());
+                }
+                catch (Throwable e)
+                {
+                    failureRef.set(e);
+                    latch.countDown();
+                }
+            });
+
+            try {
+                assertTrue(latch.await(15, TimeUnit.SECONDS),
+                           "The JavaFX application thread did not finish loading the page in time");
+            }
+            catch (InterruptedException e)
+            {
+                Thread.currentThread().interrupt();
+                fail("Interrupted while waiting for the page load", e);
+            }
+
+            assertNull(failureRef.get(), "The page load must not fail");
+            assertNotNull(engineRef.get(), "The WebEngine must be created on the JavaFX application thread");
+            assertEquals(Worker.State.SUCCEEDED, stateRef.get(), "The page must load successfully from the mock server");
+            assertTrue(server.wasPageRequested(), "The mock server must receive the page request");
+        }
+        catch (IOException e)
+        {
+            fail("Unable to start the mock HTTP server", e);
+        }
+    }
+
+    /**
+     * Minimal single-purpose HTTP server used as an offline page mock.
+     *
+     * <p>It listens on an ephemeral loopback port and answers every request
+     * with the same HTML document. It is intentionally not a full HTTP
+     * server implementation; it is just enough for a WebEngine load.</p>
+     */
+    static final class MockHttpServer implements AutoCloseable
+    {
+        private final String html;
+        private final ServerSocket serverSocket;
+        private final Thread thread;
+        private final int port;
+        private final AtomicBoolean pageRequested = new AtomicBoolean(false);
+
+        MockHttpServer(String html) throws IOException
+        {
+            this.html = html;
+            this.serverSocket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+            this.port = serverSocket.getLocalPort();
+            this.thread = new Thread(this::serve, "mock-http-server");
+            this.thread.setDaemon(true);
+            this.thread.start();
+        }
+
+        String getUrl()
+        {
+            return "http://127.0.0.1:" + port + "/page";
+        }
+
+        boolean wasPageRequested()
+        {
+            return pageRequested.get();
+        }
+
+        @Override
+        public void close() throws IOException
+        {
+            serverSocket.close();
+        }
+
+        private void serve()
+        {
+            while (!serverSocket.isClosed())
+            {
+                try (final var socket = serverSocket.accept())
+                {
+                    handle(socket);
+                }
+                catch (IOException e)
+                {
+                    // The server socket was closed; the test is finishing.
+                    break;
+                }
+            }
+        }
+
+        private void handle(Socket socket) throws IOException
+        {
+            final var reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+            String line;
+            String requestLine = null;
+            while ((line = reader.readLine()) != null && !line.isEmpty())
+            {
+                if (requestLine == null)
+                    requestLine = line;
+            }
+
+            if (requestLine != null && requestLine.contains(" /page "))
+                pageRequested.set(true);
+
+            final byte[] body = html.getBytes(StandardCharsets.UTF_8);
+            final String header = "HTTP/1.1 200 OK\r\n"
+                + "Content-Type: text/html; charset=UTF-8\r\n"
+                + "Content-Length: " + body.length + "\r\n"
+                + "Connection: close\r\n"
+                + "\r\n";
+
+            final var output = socket.getOutputStream();
+            output.write(header.getBytes(StandardCharsets.US_ASCII));
+            output.write(body);
+            output.flush();
+        }
+    }
+}
+
