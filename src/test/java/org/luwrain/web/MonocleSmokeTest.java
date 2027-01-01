@@ -7,8 +7,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import javafx.application.Platform;
@@ -20,29 +18,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * Smoke test that verifies the JavaFX platform can start in headless mode
  * using the Monocle glass implementation.
  */
-public class MonocleSmokeTest
+public class MonocleSmokeTest extends JavaFxTestBase
 {
-    static private boolean platformStarted = false;
-
-    @BeforeAll
-    static void startPlatform()
-    {
-        System.setProperty("glass.platform", "Monocle");
-        System.setProperty("monocle.platform", "Headless");
-        System.setProperty("prism.order", "sw");
-        System.setProperty("java.awt.headless", "true");
-
-        Platform.startup(() -> {});
-        platformStarted = true;
-    }
-
-    @AfterAll
-    static void stopPlatform()
-    {
-        if (platformStarted)
-            Platform.exit();
-    }
-
     @Test
     public void runsOnFxThread()
     {
