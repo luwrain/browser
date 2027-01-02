@@ -6,9 +6,7 @@ package org.luwrain.web;
 
 import java.util.*;
 import java.io.*;
-//import java.util.logging.FileHandler;
-//import java.util.logging.Logger;
-//import java.util.logging.SimpleFormatter;
+import org.apache.logging.log4j.*;
 
 import org.w3c.dom.*;
 import org.w3c.dom.html.*;
@@ -17,20 +15,17 @@ import com.sun.webkit.dom.*;
 import netscape.javascript.*;
 import javafx.scene.web.WebEngine;
 
-
 import org.luwrain.core.*;
 
 import static org.luwrain.graphical.FxThread.*;
 import static org.luwrain.util.ResourceUtils.*;
-import static org.luwrain.app.webinspector.App.log;
 
 public final class WebKitGeom
 {
-    static final String
-	LOG_COMPONENT = "web",
-	INJECTION_NAME = "injection.js";
-    static private String
-	injection = null;
+    static private final Logger log = LogManager.getLogger();
+    
+    static final String INJECTION_NAME = "injection.js";
+    static private String injection = null;
 
     final WebEngine engine;
     private Scanner scanner = null;
@@ -42,12 +37,12 @@ public final class WebKitGeom
 	    if (injection == null)
 	    {
 		injection = getStringResource(getClass(), INJECTION_NAME);
-		Log.debug(LOG_COMPONENT, "the web injection loaded");
-		log("The injection loaded");
+		log.trace("The web injection loaded");
 	    }
 	}
 	catch(IOException e)
 	{
+	    log.error("Unable to load the JavaScript injection", e);
 	    throw new RuntimeException(e);
 	}
     }
@@ -62,8 +57,7 @@ public final class WebKitGeom
 	    throw new RuntimeException("The result of web scanning is null");
 	if (!(res instanceof JSObject))
 	    throw new RuntimeException("The result of web scanning is not an instance of JSObject");
-	Log.debug(LOG_COMPONENT, "Performing scanning of the web page");
-	log("Performing scanning of the web page");
+	log.trace("Performing scanning of the web page");
 	final JSObject jsRes = (JSObject)res;
 	scanner = new Scanner(jsRes);
 	return scanner.nodes.get(node);
@@ -72,6 +66,7 @@ public final class WebKitGeom
     final class Scanner
     {
 	final Map<Node, GeomEntry> nodes = new HashMap<>();
+	
 	Scanner(JSObject src)
 	{
 	    ensure();
@@ -95,7 +90,7 @@ public final class WebKitGeom
 		}
 		nodes.put(node, new GeomEntry(x, y, width, height, String.valueOf(text)));
 	    }
-	    Log.debug(LOG_COMPONENT, "geom scanning completed: " + nodes.size());
+	    log.trace("Geom scanning completed: {} nodes", nodes.size());
 	}
 	int intValue(Object o)
 	{
