@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
@@ -124,8 +125,9 @@ public class WebViewTest extends JavaFxTestBase
         {
             final var engineRef = new AtomicReference<WebEngine>();
             final var resultRef = new AtomicReference<Object>();
-            final var nameRef = new AtomicReference<String>();
-            final var scanDomRef = new AtomicBoolean(false);
+            final var domIsJsObjectRef = new AtomicBoolean(false);
+            final var sentinelFoundRef = new AtomicBoolean(false);
+            final var entryCountRef = new AtomicInteger(0);
             final var failureRef = new AtomicReference<Throwable>();
             final var latch = new CountDownLatch(1);
 
@@ -145,11 +147,41 @@ public class WebViewTest extends JavaFxTestBase
                             {
                                 final Object result = engine.executeScript(injection);
                                 resultRef.set(result);
+
                                 if (result instanceof JSObject)
                                 {
                                     final JSObject jsResult = (JSObject) result;
-                                    nameRef.set(String.valueOf(jsResult.getMember("name")));
-                                    scanDomRef.set(jsResult.getMember("scanDOM") != null);
+                                    final Object domMember = jsResult.getMember("dom");
+                                    domIsJsObjectRef.set(domMember instanceof JSObject);
+
+                                    if (domMember instanceof JSObject)
+                                    {
+                                        final JSObject dom = (JSObject) domMember;
+                                        int index = 0;
+                                        int entryCount = 0;
+                                        boolean sentinelFound = false;
+
+                                        while (true)
+                                        {
+                                            final Object slot = dom.getSlot(index);
+                                            if (slot == null)
+                                                break;
+
+                                            if (slot instanceof String)
+                                            {
+                                                sentinelFound = true;
+                                                break;
+                                            }
+
+                                            if (slot instanceof JSObject)
+                                                entryCount++;
+
+                                            index++;
+                                        }
+
+                                        sentinelFoundRef.set(sentinelFound);
+                                        entryCountRef.set(entryCount);
+                                    }
                                 }
                             }
                             catch (Throwable e)
@@ -195,8 +227,9 @@ public class WebViewTest extends JavaFxTestBase
             assertNotNull(result, "The injection must return a non-null result");
             assertTrue(result instanceof JSObject, "The injection must return a JavaScript object");
 
-            assertEquals("$LUWRAIN", nameRef.get(), "The injection object must be named $LUWRAIN");
-            assertTrue(scanDomRef.get(), "The injection object must expose scanDOM()");
+            assertTrue(domIsJsObjectRef.get(), "The injection result must contain a 'dom' member that is a JavaScript object");
+            assertTrue(sentinelFoundRef.get(), "The 'dom' array must end with a string sentinel");
+            assertTrue(entryCountRef.get() > 0, "The 'dom' array must contain at least one element geometry entry");
         }
         catch (IOException e)
         {
