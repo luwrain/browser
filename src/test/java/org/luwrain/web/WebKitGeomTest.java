@@ -143,16 +143,17 @@ public class WebKitGeomTest extends JavaFxTestBase
                         try
                         {
                             final var doc = (HTMLDocument) engine.getDocument();
-                            final var body = doc.getBody();
-                            assertNotNull(body, "The body element must exist in the test page");
+                            final var paragraph = doc.getElementsByTagName("p").item(0);
+                            assertNotNull(paragraph, "The paragraph element must exist in the test page");
+
+                            // The paragraph element itself is collected, but
+                            // its child text node is not, because the current
+                            // injection walks only element nodes.
+                            final Node textChild = paragraph.getFirstChild();
+                            assertNotNull(textChild, "The paragraph must contain a text node");
 
                             final var geom = new WebKitGeom(engine);
-
-                            // The body is an element node, so it should be in
-                            // the map. A non-element node such as a text node
-                            // is intentionally not collected by injection.js.
-                            final Node firstTextChild = body.getFirstChild();
-                            unknownEntryRef.set(geom.getEntry(firstTextChild));
+                            unknownEntryRef.set(geom.getEntry(textChild));
                         }
                         catch (Throwable e)
                         {
